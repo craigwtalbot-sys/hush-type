@@ -6,6 +6,10 @@
 
 Hush Type is a menu bar app that turns speech into text on your own Mac. It runs the open Qwen3-ASR speech model locally, so your voice isn't sent to a cloud service, and there's no account or subscription.
 
+<p align="center"><img src="docs/images/demo.gif" width="400" alt="Demo: a spoken reply with filler words and a changed day is pasted into a message thread as clean text"></p>
+
+<p align="center"><em>Staged demo with a sample voice and thread. The transcript and cleanup come from the app.</em></p>
+
 ![Hush Type dashboard showing words dictated over the last seven days](docs/images/overview.png)
 
 *Screenshots use sample data.*
