@@ -1,0 +1,43 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h}"
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+identity=922B1D0F335B3E2630174F98099D1AB0F8AB42FC
+bundle=local.craigtalbot.QwenDictation
+req="identifier \"$bundle\" and certificate leaf = H\"$identity\""
+security find-identity -v -p codesigning | grep -q "$identity" || { echo "Hush Type signing key unavailable. No changes made." >&2; exit 1; }
+test "$(plutil -extract CFBundleIdentifier raw Info.plist)" = "$bundle"
+mkdir -p build-output
+stage=$(mktemp -d "$PWD/build-output/.stage.XXXXXX")
+trap 'rm -rf "$stage"' EXIT
+new="$stage/Hush Type.app"
+mkdir -p "$new/Contents/MacOS"
+cp Info.plist "$new/Contents/"
+mkdir -p "$new/Contents/Resources"
+cp Hush.icns "$new/Contents/Resources/"
+swiftc -O main.swift Engine.swift Speech.swift Dashboard.swift -o "$new/Contents/MacOS/HushType"
+codesign --force --sign "$identity" --timestamp=none --options runtime --entitlements entitlements.plist "$new"
+codesign --verify --strict -R="$req" "$new"
+codesign -dr - "$new" 2>&1 | grep -i "designated => identifier \"$bundle\" and certificate leaf = H\"$identity\"" || { echo "Unexpected signing requirement" >&2;exit 1; }
+out="$PWD/build-output/Hush Type.app"
+if [[ -d "$out" ]]; then mv "$out" "$stage/previous.app"; fi
+mv "$new" "$out"
+if [[ "${1:-}" != install ]]; then echo "$out";exit 0;fi
+dest="$HOME/Applications/Hush Type.app"
+codesign --verify --strict -R="$req" "$dest"
+state="$HOME/Library/Caches/$bundle/status"
+if pgrep -x HushType >/dev/null; then
+  grep -q '^Ready' "$state" || { echo "Hush Type is busy or awaiting permission. Try again once it is ready.";exit 1; }
+  pid=$(pgrep -x HushType)
+  [[ "$(ps -p "$pid" -o comm=)" = "$dest/Contents/MacOS/HushType" ]]
+  child=$(pgrep -P "$pid" -x llama-server || true)
+  kill -TERM "$pid"
+  if [[ -n "$child" ]]; then kill -TERM "$child" || true;fi
+  sleep 1
+  if pgrep -x HushType >/dev/null;then exit 1;fi
+fi
+ditto -c -k --keepParent "$dest" "$stage/previous.zip"
+mv -f "$stage/previous.zip" build-output/previous.zip
+mv "$dest" "$stage/installed.app"
+if ! mv "$out" "$dest"; then mv "$stage/installed.app" "$dest"; open -g "$dest";exit 1;fi
+open -g "$dest"
